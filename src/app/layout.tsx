@@ -8,8 +8,8 @@ export const metadata: Metadata = {
     template: "%s | BizBrain AI",
   },
   description:
-    "Explore evidence-grounded business insights in the BizBrain AI demo. A fictional workspace with revenue, inventory, and order investigations.",
-  robots: { index: false, follow: false },
+    "Investigate business questions with AI, inspect the source records, and save your findings. A full-stack portfolio project built with Next.js, Python, FastAPI, and LangGraph.",
+  robots: { index: true, follow: true },
 };
 
 export default function RootLayout({

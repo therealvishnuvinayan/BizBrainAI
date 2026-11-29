@@ -11,16 +11,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="Allow one bounded, billable workflow")
     if not parser.parse_args().live:
-        parser.error("Pass --live explicitly to allow a live OpenAI/Neon check.")
+        parser.error("Pass --live explicitly to allow a live OpenAI check.")
     settings = get_settings()
     if not settings.openai_api_key or not settings.openai_api_key.get_secret_value().strip():
         print("Live smoke blocked: configure OPENAI_API_KEY in the backend environment.")
         return 2
-    try:
-        settings.sqlalchemy_url()
-    except ValueError:
-        print("Live smoke blocked: configure the backend DATABASE_URL.")
-        return 2
+    if settings.data_source == "postgres":
+        try:
+            settings.sqlalchemy_url()
+        except ValueError:
+            print("Live smoke blocked: configure the backend DATABASE_URL.")
+            return 2
     try:
         result = ask_question("How many orders are in our database?")
         # This question returns only an aggregate; no credentials, question logs, or raw errors.

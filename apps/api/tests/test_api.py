@@ -7,6 +7,7 @@ from sqlalchemy.exc import OperationalError
 
 from bizbrain_api.database import DatabaseConfigurationError, get_session
 from bizbrain_api.main import app
+from bizbrain_api.routers.health import get_readiness_session
 
 
 def test_health_never_requests_database(client: TestClient, session: Mock) -> None:
@@ -41,7 +42,7 @@ def test_readiness_configuration_failure(client: TestClient) -> None:
     def unavailable_session() -> None:
         raise DatabaseConfigurationError("private configuration detail")
 
-    app.dependency_overrides[get_session] = unavailable_session
+    app.dependency_overrides[get_readiness_session] = unavailable_session
     response = client.get("/ready")
     assert response.status_code == 503
     assert response.json() == {"detail": "Database unavailable"}
@@ -99,5 +100,7 @@ def test_no_business_write_routes(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert set(paths["/api/v1/ai/ask"]) == {"post"}
     assert all(
-        set(methods) == {"get"} for path, methods in paths.items() if path != "/api/v1/ai/ask"
+        set(methods) == {"get"}
+        for path, methods in paths.items()
+        if path.startswith(("/api/v1/orders", "/api/v1/businesses"))
     )

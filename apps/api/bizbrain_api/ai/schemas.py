@@ -5,7 +5,9 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 NonemptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-ToolName = Literal["list_businesses", "count_orders", "get_order_by_external_id"]
+ToolName = Literal[
+    "list_businesses", "count_orders", "get_order_by_external_id", "get_order_evidence"
+]
 ErrorCode = Literal[
     "unknown_tool",
     "invalid_arguments",
@@ -76,8 +78,28 @@ class ToolFailure(BaseModel):
     message: str
 
 
+class SourceRecord(BaseModel):
+    record_id: str
+    source: str
+    summary: str
+    fields: dict[str, str | int]
+
+
+class OrderEvidenceResult(BaseModel):
+    kind: Literal["order_evidence"] = "order_evidence"
+    business_slug: str
+    order: OrderSummary
+    records: list[SourceRecord]
+    snapshot_at: str
+    is_synthetic: bool = True
+
+
 ToolResult = Annotated[
-    BusinessesResult | CountOrdersResult | OrderFoundResult | OrderNotFoundResult,
+    BusinessesResult
+    | CountOrdersResult
+    | OrderFoundResult
+    | OrderNotFoundResult
+    | OrderEvidenceResult,
     Field(discriminator="kind"),
 ]
 

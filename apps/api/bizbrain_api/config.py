@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,6 +23,11 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     openai_api_key: SecretStr | None = None
     openai_model: str = Field(default="gpt-6-luna", min_length=1, max_length=100)
+    data_source: Literal["sample", "postgres"] = "sample"
+    app_data_dir: Path = BACKEND_ROOT / ".data"
+    cookie_secure: bool = False
+    ai_user_daily_limit: int = Field(default=20, ge=1, le=1000)
+    ai_global_daily_limit: int = Field(default=100, ge=1, le=10000)
 
     def sqlalchemy_url(self) -> URL:
         if self.database_url is None:

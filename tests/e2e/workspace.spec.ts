@@ -53,7 +53,7 @@ for (const route of primaryPages) {
   });
 }
 
-test("demo entry works while account controls cannot submit credentials", async ({
+test("demo entry is available without submitting account credentials", async ({
   page,
 }) => {
   const mutations: string[] = [];
@@ -62,15 +62,15 @@ test("demo entry works while account controls cannot submit credentials", async 
       mutations.push(request.url());
   });
   await page.goto("/");
-  await expect(page.getByLabel("Email", { exact: true })).toBeDisabled();
-  await expect(page.getByLabel("Password", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("Email", { exact: true })).toBeEnabled();
+  await expect(page.getByLabel("Password", { exact: true })).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Sign in to BizBrain AI" }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await page
     .getByRole("button", { name: "Create account", exact: true })
     .click();
-  await expect(page.getByLabel("Full name")).toBeDisabled();
+  await expect(page.getByLabel("Full name")).toBeEnabled();
   await page.getByRole("link", { name: "Explore Demo Workspace" }).click();
   await expect(page).toHaveURL(/\/demo\/overview$/);
   expect(mutations).toEqual([]);
@@ -98,7 +98,9 @@ test("supported order question opens the complete investigation and its sources"
     .filter({ hasText: "Stock unavailable" })
     .locator("summary")
     .click();
-  await expect(page.locator("[data-slot='evidence-event'][open]")).toContainText("PO-1092");
+  await expect(
+    page.locator("[data-slot='evidence-event'][open]"),
+  ).toContainText("PO-1092");
 });
 
 test("unsupported questions explain the limitation and offer real demo paths", async ({
@@ -186,7 +188,9 @@ test("sidebar navigation, record filtering, and empty states work", async ({
   await page.getByLabel("Filter sample records").fill("no matching record");
   await expect(page.getByText("No matching sample records")).toBeVisible();
   await page.getByRole("button", { name: "Clear filter" }).click();
-  await expect(page.locator("[data-slot='knowledge-records'] details")).toHaveCount(4);
+  await expect(
+    page.locator("[data-slot='knowledge-records'] details"),
+  ).toHaveCount(4);
   if (testInfo.project.name === "mobile")
     await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(

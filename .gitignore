@@ -33,3 +33,5 @@ dist/
 *.sqlite3
 /apps/api/logs/
 /apps/api/traces/
+/apps/api/.data/
+/.data/

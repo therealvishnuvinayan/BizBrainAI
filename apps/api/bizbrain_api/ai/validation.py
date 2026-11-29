@@ -7,6 +7,7 @@ from bizbrain_api.ai.schemas import (
     AskStatus,
     BusinessesResult,
     ModelAnswer,
+    OrderEvidenceResult,
     OrderFoundResult,
     OrderNotFoundResult,
 )
@@ -66,6 +67,11 @@ def finalize(result: AskResponse, output_text: str) -> AskResponse:
         elif isinstance(data, OrderFoundResult):
             result.limitations.append(
                 "Order status and timestamps do not establish a delay's cause."
+            )
+        elif isinstance(data, OrderEvidenceResult):
+            result.limitations.append(
+                f"Fictional sample records as of {data.snapshot_at[:10]}; "
+                "proposed actions have not been executed."
             )
         elif isinstance(data, BusinessesResult) and data.has_more:
             result.limitations.append(
