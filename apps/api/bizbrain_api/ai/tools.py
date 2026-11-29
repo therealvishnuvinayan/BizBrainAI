@@ -20,6 +20,7 @@ from bizbrain_api.ai.schemas import (
     ToolFailure,
     ToolResult,
 )
+from bizbrain_api.config import get_settings
 from bizbrain_api.database import DatabaseConfigurationError, get_engine
 from bizbrain_api.models import Business, Order
 
@@ -49,6 +50,7 @@ ARGUMENT_MODELS = {
     "list_businesses": ListBusinessesArguments,
     "count_orders": CountOrdersArguments,
     "get_order_by_external_id": GetOrderArguments,
+    "get_order_evidence": GetOrderArguments,
 }
 
 # Explicit Responses API function schemas; all properties are required in strict mode.
@@ -103,6 +105,16 @@ TOOL_DEFINITIONS = [
         },
     },
 ]
+
+TOOL_DEFINITIONS.append(
+    {
+        **TOOL_DEFINITIONS[-1],
+        "name": "get_order_evidence",
+        "description": "Retrieve an order with allocation, stock, address and fulfillment "
+        "evidence from the fictional sample dataset. Use for why/causal investigations. "
+        "Only infer causes explicitly supported by these records. Requires a known business slug.",
+    }
+)
 
 ERROR_MESSAGES: dict[ErrorCode, str] = {
     "unknown_tool": "The requested tool is not supported.",
@@ -177,6 +189,15 @@ def execute_tool(
 
     activity = ToolActivity(call_id=call_id, tool=name, status="succeeded", executed=True)
     try:
+        if get_settings().data_source == "sample":
+            from bizbrain_api.sample import run_tool
+
+            result = run_tool(name, arguments.model_dump())
+            if isinstance(result, OrderNotFoundResult):
+                activity.status = "not_found"
+            return activity, result
+        if name == "get_order_evidence":
+            return reject_tool(name, call_id, "unknown_tool")
         # Each tool owns its transaction. Results are serialized before session cleanup.
         # SQL settings work with Neon's pooler; its startup `options` parameter does not.
         with Session(get_engine()) as session:

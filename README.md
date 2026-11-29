@@ -1,84 +1,114 @@
 # BizBrain AI
 
-**An in-progress Applied AI engineering project for investigating business questions with inspectable evidence.** Built to explore how a useful business interface, typed database APIs, and bounded LLM tool calling fit together.
+**An AI business-investigation workspace with real login, Python tool execution, and inspectable evidence.**
 
-[Explore the frontend demo](https://bizbrainai.vercel.app) · [Backend setup and API reference](apps/api/README.md)
+Ask why a fictional order is delayed, see the database records behind the answer, and save the investigation to your private account. Built as an Applied AI engineering portfolio project with **Next.js, TypeScript, Python, FastAPI, OpenAI Responses, and LangGraph**.
 
-The hosted Next.js demo uses **synthetic local data and prepared investigations**. The FastAPI backend is implemented and tested separately; the frontend does not call it. Backend deployment and a successful live end-to-end AI answer are not verified.
+[Existing guided demo](https://bizbrainai.vercel.app) · [Backend reference](apps/api/README.md) · [Deployment guide](docs/deployment.md)
 
-## Implemented
+The existing hosted URL may still serve the previous frontend-only release until this version and its Python service are deployed. The complete application runs locally using the instructions below.
 
-- **Frontend demo:** responsive business dashboard, revenue/order charts, prepared order investigation, source-record dialogs, searchable sample records, and desktop/mobile navigation. Authentication controls are visibly disabled.
-- **Read-only API:** FastAPI health/readiness endpoints, bounded business/order lists, and order detail by internal UUID. SQLAlchemy models and an Alembic migration define PostgreSQL businesses, orders, and order items, with Neon-compatible configuration.
-- **LLM tool calling:** `POST /api/v1/ai/ask` uses the official OpenAI Responses API. The model selects from three server-side tools: `list_businesses`, `count_orders`, and `get_order_by_external_id`. Strict argument validation and fixed parameterized queries control execution.
-- **LangGraph orchestration:** a stateless graph initializes a request, calls the model, executes tools, and validates the answer. It enforces three model attempts and five tool executions, preserves Responses continuation items, and returns server-owned evidence and tool activity. Verified with offline model/database substitutes and the real graph scheduler.
-- **Failure handling:** missing records, database failures, provider errors, invalid citations, and exhausted budgets produce explicit outcomes. AI tools use read-only transactions and bounded query timeouts.
+![Authenticated workspace](docs/images/workspace.png)
 
-## Architecture
+[View the investigation screen from the offline browser test](docs/images/answer.png).
 
-| Layer             | Stack                                                                                             | Current role                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Web — `src/`      | Next.js App Router, React, TypeScript, Tailwind CSS v4, adapted shadcn/Radix components, Recharts | Independent synthetic demo                                    |
-| API — `apps/api/` | Python, FastAPI, Pydantic, OpenAI SDK, LangGraph                                                  | REST endpoints and bounded question → tools → answer workflow |
-| Storage           | PostgreSQL/Neon, SQLAlchemy, Psycopg, Alembic                                                     | Relational schema and SELECT-only application queries         |
+## What works
 
-The model proposes tool calls; Python validates and executes them. The server constructs evidence from actual tool results and checks that answer citations reference those results. This verifies provenance, not the semantic truth of every sentence. No arbitrary SQL, Python, or HTTP tool is exposed to the model.
+- **Accounts:** registration, email/password login, logout, profile edits, password changes, expiring server-side sessions, and revocation of other sessions after a password change.
+- **Private workspace:** database-backed metrics and searchable order/source records from a reproducible fictional dataset.
+- **Real AI investigations:** the model chooses bounded Python tools; the server queries records, validates citations, and returns an answer with inspectable evidence and tool activity.
+- **Saved investigations:** per-account history, bookmarks, JSON export, deletion, pagination, and recovery of completed results after navigating away.
+- **Usable failure states:** unavailable AI, missing records, unsupported questions, rate limits, invalid credentials, expired sessions, and interrupted requests.
+- **Guided demo:** the original visual dashboard remains available at `/demo/overview` without an account. Its answers and connectors remain explicitly simulated.
 
-## Run the frontend
+## Quick start
 
-Use Node.js 20.9+; verification used Node 22.12.0.
+Requirements: Node.js 22 and Python 3.12. Use npm; `package-lock.json` is the frontend dependency lock.
 
 ```sh
 npm ci
-npm run dev
+python3.12 -m venv apps/api/.venv
+apps/api/.venv/bin/python -m pip install -r apps/api/requirements.lock
+apps/api/.venv/bin/python -m pip install --no-deps -e apps/api
 ```
 
-Open <http://localhost:3000> and choose **Explore Demo Workspace**. No API keys, backend, or database are needed. The demo includes overview, investigations, connections, knowledge, history, and settings pages. Connection statuses and tool activity are simulated.
-
-## Run the API
-
-Use Python 3.12+; verification used Python 3.12.8.
+If the existing environment was created with uv and has no pip, use:
 
 ```sh
-cd apps/api
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e '.[dev]'
-test -e .env || (umask 077; cp .env.example .env)
-uvicorn bizbrain_api.main:app --host 127.0.0.1 --port 8000 --reload
+uv pip install --python apps/api/.venv/bin/python -r apps/api/requirements.lock
+uv pip install --python apps/api/.venv/bin/python --no-deps -e apps/api
 ```
 
-`GET /health` and [interactive API docs](http://127.0.0.1:8000/docs) work without credentials. Configure the ignored `apps/api/.env` for database/model requests: `DATABASE_URL`, `OPENAI_API_KEY`, and `OPENAI_MODEL`. The current database configuration requires a database named `neondb` with TLS. See the [backend README](apps/api/README.md) for schema preparation, tool contracts, and status codes. Keep this unauthenticated development API bound to localhost.
-
-## Tests and verification
+Create `apps/api/.env` from `.env.example` **only if it does not already exist**. Set `OPENAI_API_KEY` and an available Responses-compatible `OPENAI_MODEL`. Credentials stay in Python; they never go to the browser. The existing model configuration is preserved.
 
 ```sh
-# Repository root
+npm run dev:full
+```
+
+Open **http://127.0.0.1:3000**, create an account, and ask:
+
+> Why is order #4821 delayed?
+
+Other examples: “Why is order #4822 held?” and “How many orders are in the database?”
+
+The launcher starts Next.js and FastAPI together. It explicitly selects `DATA_SOURCE=sample`. Accounts and history persist in `apps/api/.data/workspace.sqlite3`; fictional business records live separately in `sample.sqlite3`. They are initialized automatically and ignored by Git. **No Neon database is seeded or modified.** No database service is required.
+
+Without an API key, login, source browsing, history, and the guided demo work. The app reports AI as unavailable; it never substitutes a canned answer for a live investigation.
+
+## Architecture
+
+```text
+Browser
+  → Next.js same-origin /api proxy (origin checks; no provider credentials)
+  → FastAPI (session authentication; request budgets; account-owned history)
+  → LangGraph: initialize → model ⇄ tools → validate
+  → Read-only sample database tools → server-owned evidence
+```
+
+| Area                                                     | Implementation                                                    |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| `src/app/workspace`, `src/components/workspace`          | Authenticated Next.js workspace                                   |
+| `src/app/api/[...path]/route.ts`                         | Allowlisted same-origin proxy and cookie forwarding               |
+| `apps/api/bizbrain_api/auth.py`, `routers/auth.py`       | scrypt password hashes, hashed session tokens, account API        |
+| `apps/api/bizbrain_api/store.py`, `routers/workspace.py` | SQLite persistence and ownership checks                           |
+| `apps/api/bizbrain_api/sample.py`                        | Eight fictional orders and reproducible source evidence           |
+| `apps/api/bizbrain_api/ai`                               | Bounded Responses protocol, graph, tools, and evidence validation |
+| `apps/api/bizbrain_api/models.py`, `alembic`             | Retained optional PostgreSQL learning backend                     |
+
+The sample snapshot is fixed at **24 November 2026**. The model can inspect order status, allocation failures, stock, and fulfillment/address evidence. It cannot contact customers or modify business records. The graph allows three model rounds and five executed tools per question. Session-authenticated AI calls share per-user and site-wide daily budgets.
+
+## Verification
+
+```sh
 npm run lint
 npm run typecheck
 npm run build
+npm run test:backend
 npm run test:e2e
 npm run test:visual
-
-# apps/api, with its virtual environment active
-ruff check .
-ruff format --check .
-pytest
+apps/api/.venv/bin/ruff check apps/api
+apps/api/.venv/bin/ruff format --check apps/api
 ```
 
-Verified on **16 November 2026**: frontend lint, TypeScript, and production build; backend Ruff lint/format and **105 offline tests**. Browser results: **25 passed, one intentional duplicate tablet check skipped**, plus **9 screenshot comparisons passed** across login, dashboard, and investigation at desktop/tablet/mobile sizes. Browser tests use installed Google Chrome and start a local production server after the build.
+Backend tests block external network access and use disposable stores. Browser tests start a real Python server, exercise real accounts/storage/graph execution, and replace only the model with an offline fixture. They never use a paid model. The CI workflow runs these functional checks on pull requests. Visual baselines use installed Chrome and should be compared in a matching font/browser environment.
 
-Backend tests block real sockets/HTTP/PostgreSQL connections, use in-memory fixtures, and exercise SDK serialization with `httpx.MockTransport`. They cover graph transitions, execution budgets, read-only dispatch, evidence validation, session cleanup, and the existing API contract. No live OpenAI calls, database queries, or migrations were performed for this checkpoint.
+Verified on **29 November 2026**: 117 backend tests, 29 browser tests (one duplicate tablet check skipped), 9 visual comparisons, lint, TypeScript, and the production build. The dependency audit reported zero known vulnerabilities after updating Next.js to 16.4.6.
 
-## Current limitations
+Two **live API acceptance checks passed on 29 November 2026**, including a natural-language question without a business identifier: disposable account creation → real OpenAI call → `get_order_evidence` → accepted answer citing ALLOC-882, INV-ST200, and FUL-4821 → saved and retrieved investigation. The final natural-language workflow used 2,468 reported tokens (4,825 across both successful checks). This verifies the Python/API path; browser automation uses the offline model fixture.
 
-- The web demo and API are not integrated. No production authentication, tenant isolation, external business connectors, imported business dataset, or seed workflow is implemented.
-- The AI workflow is verified offline. A live end-to-end answer still needs validation; no deployed AI backend is claimed.
-- Available tools can list businesses, count orders, and look up order status/timestamps. They cannot establish inventory risks, revenue explanations, or order-delay root causes.
-- The graph has no persistent memory, checkpointing, human approval, RAG, or multi-agent workflow. Limits apply per operation, not as a total HTTP request deadline.
+To explicitly repeat one bounded, billable live check over disposable fictional data:
 
-## Next steps
+```sh
+cd apps/api
+.venv/bin/python -m bizbrain_api.verify_portfolio --live
+```
 
-1. Resume at the citation-handoff regression in `apps/api/tests/test_ai.py`, then explicitly run the bounded live smoke check against an approved development/test database and verify the final answer cites executed evidence.
-2. Add an isolated database integration-test environment before introducing fixture loading or write operations.
-3. Connect one frontend investigation flow to the typed API, preserving clear demo/live boundaries; add authentication and tenant scoping before exposing business data publicly.
+## Deployment and scope
+
+Dockerfiles and Compose package the web and Python services with persistent storage. The [deployment guide](docs/deployment.md) also covers keeping the frontend on Vercel with a separately hosted Python service. A frontend-only deployment cannot run this complete application.
+
+This is a portfolio MVP with shared **fictional** business data and private user histories. Email verification/recovery, social sign-in, live business connectors, production tenant isolation for real customer data, and persistent multi-turn AI conversations are outside this release. Evidence validation verifies provenance, not the semantic correctness of every sentence. SQLite deployment requires one persistent server volume; it is not intended for ephemeral serverless filesystems or independent replicas.
+
+## Portfolio description
+
+> Built a full-stack AI investigation workspace using Next.js, FastAPI, and LangGraph. Implemented session-based authentication, private investigation history, bounded LLM tool calling over a reproducible business dataset, and server-validated evidence citations, with offline integration tests and a verified live model workflow.

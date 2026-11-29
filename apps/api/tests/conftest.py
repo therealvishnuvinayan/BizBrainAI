@@ -11,13 +11,15 @@ from openai.types.responses import Response
 from sqlalchemy.orm import Session
 
 from bizbrain_api.ai import service, tools
+from bizbrain_api.auth import User, require_user, reserve_ai
 from bizbrain_api.config import get_settings
 from bizbrain_api.database import dispose_engine, get_session
 from bizbrain_api.main import app
+from bizbrain_api.routers.health import get_readiness_session
 
 
 @pytest.fixture(autouse=True)
-def isolate_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def isolate_database(monkeypatch: pytest.MonkeyPatch, tmp_path) -> Iterator[None]:
     """Unit tests cannot use real PostgreSQL or HTTP connections."""
 
     def forbidden_connection(*args: object, **kwargs: object) -> None:
@@ -32,6 +34,9 @@ def isolate_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", forbidden_connection)
     monkeypatch.setenv("OPENAI_API_KEY", "unit-test-key-not-a-real-secret")
     monkeypatch.setenv("OPENAI_MODEL", "gpt-6-luna")
+    monkeypatch.setenv("DATA_SOURCE", "postgres")
+    monkeypatch.setenv("APP_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("COOKIE_SECURE", "false")
     monkeypatch.setenv(
         "DATABASE_URL", "postgresql+psycopg://unit:unit@invalid/neondb?sslmode=require"
     )
@@ -57,7 +62,12 @@ def client(session: Mock) -> Iterator[TestClient]:
         yield session
 
     app.dependency_overrides[get_session] = override_session
-    with TestClient(app) as test_client:
+    app.dependency_overrides[get_readiness_session] = override_session
+    app.dependency_overrides[require_user] = lambda: User(
+        id="test-user", name="Test User", email="test@example.com", created_at=0
+    )
+    app.dependency_overrides[reserve_ai] = lambda: None
+    with TestClient(app, headers={"X-BizBrain-Client": "web"}) as test_client:
         yield test_client
 
 
